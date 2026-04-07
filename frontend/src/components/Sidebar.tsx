@@ -19,10 +19,12 @@ import {
   Heart,
   Sparkles,
   Mic,
+  Radio,
 } from 'lucide-react';
 
 const menuItems = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard, badge: null },
+  { path: '/channels', label: 'Order Channels', icon: Radio, badge: 'NEW' },
   { path: '/kitchen', label: 'Kitchen', icon: ChefHat, badge: null },
   { path: '/collaborators', label: 'Collaborators', icon: Users, badge: null },
   { 

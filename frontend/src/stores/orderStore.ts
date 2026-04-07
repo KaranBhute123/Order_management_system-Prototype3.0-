@@ -1,6 +1,27 @@
 import { create } from 'zustand';
-import { Order, FilterOptions, DashboardStats } from '@/types';
+import { Order, FilterOptions, DashboardStats, ChannelStats, OrderSource } from '@/types';
 import { orderAPI } from '@/services/api';
+
+// Channel configuration
+export const CHANNEL_CONFIG = {
+  delivery_platforms: [
+    { id: 'swiggy', name: 'Swiggy', icon: '🍔', color: 'bg-red-50', textColor: 'text-red-700' },
+    { id: 'zomato', name: 'Zomato', icon: '🍕', color: 'bg-blue-50', textColor: 'text-blue-700' },
+    { id: 'doordash', name: 'DoorDash', icon: '🚗', color: 'bg-green-50', textColor: 'text-green-700' },
+    { id: 'ubereats', name: 'UberEats', icon: '🚙', color: 'bg-purple-50', textColor: 'text-purple-700' },
+  ],
+  direct_channels: [
+    { id: 'website', name: 'Website', icon: '🌐', color: 'bg-indigo-50', textColor: 'text-indigo-700' },
+    { id: 'own_delivery', name: 'Own Delivery', icon: '🏠', color: 'bg-amber-50', textColor: 'text-amber-700' },
+  ],
+  messaging_channels: [
+    { id: 'whatsapp', name: 'WhatsApp', icon: '💬', color: 'bg-green-50', textColor: 'text-green-700' },
+    { id: 'email', name: 'Email', icon: '📧', color: 'bg-cyan-50', textColor: 'text-cyan-700' },
+  ],
+  voice_channels: [
+    { id: 'call', name: 'Phone Call', icon: '☎️', color: 'bg-orange-50', textColor: 'text-orange-700' },
+  ],
+};
 
 interface OrderStore {
   orders: Order[];
@@ -8,6 +29,7 @@ interface OrderStore {
   loading: boolean;
   error: string | null;
   filters: FilterOptions;
+  selectedChannel?: OrderSource;
 
   // Actions
   fetchOrders: () => Promise<void>;
@@ -16,8 +38,11 @@ interface OrderStore {
   updateOrder: (orderId: string, updates: Partial<Order>) => Promise<void>;
   updateOrderStatus: (orderId: string, status: Order['order_status']) => Promise<void>;
   setFilters: (filters: FilterOptions) => void;
+  setSelectedChannel: (channel?: OrderSource) => void;
   applyFilters: () => void;
   getStats: () => DashboardStats;
+  getChannelStats: (source: OrderSource) => ChannelStats;
+  getAllChannelStats: () => ChannelStats[];
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
 }
@@ -28,6 +53,7 @@ export const useOrderStore = create<OrderStore>((set, get) => ({
   loading: false,
   error: null,
   filters: {},
+  selectedChannel: undefined,
 
   fetchOrders: async () => {
     set({ loading: true, error: null });
@@ -87,12 +113,25 @@ export const useOrderStore = create<OrderStore>((set, get) => ({
     get().applyFilters();
   },
 
+  setSelectedChannel: (channel) => {
+    set({ selectedChannel: channel });
+    get().applyFilters();
+  },
+
   applyFilters: () => {
-    const { orders, filters } = get();
+    const { orders, filters, selectedChannel } = get();
     let filtered = [...orders];
 
-    if (filters.platform) {
+    if (selectedChannel) {
+      filtered = filtered.filter((o) => o.order_source === selectedChannel);
+    } else if (filters.platform) {
       filtered = filtered.filter((o) => o.order_source === filters.platform);
+    } else if (filters.source) {
+      filtered = filtered.filter((o) => o.order_source === filters.source);
+    }
+
+    if (filters.channel) {
+      filtered = filtered.filter((o) => o.order_channel === filters.channel);
     }
 
     if (filters.status) {
@@ -136,6 +175,54 @@ export const useOrderStore = create<OrderStore>((set, get) => ({
       averageOrderValue,
       ordersOnTime,
     };
+  },
+
+  getChannelStats: (source: OrderSource) => {
+    const { orders } = get();
+    const channelOrders = orders.filter((o) => o.order_source === source);
+    const totalOrders = channelOrders.length;
+    const totalRevenue = channelOrders.reduce((sum, o) => sum + (o.order_total || 0), 0);
+    const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+    const lastOrder = channelOrders[0];
+
+    // Get channel name from config
+    let channelName = source;
+    let channelType: 'delivery_platform' | 'direct' | 'voice' | 'messaging' = 'direct';
+
+    const allChannels = [
+      ...CHANNEL_CONFIG.delivery_platforms,
+      ...CHANNEL_CONFIG.direct_channels,
+      ...CHANNEL_CONFIG.messaging_channels,
+      ...CHANNEL_CONFIG.voice_channels,
+    ];
+
+    const channelConfig = allChannels.find((ch) => ch.id === source);
+    if (channelConfig) {
+      channelName = channelConfig.name;
+    }
+
+    if (CHANNEL_CONFIG.delivery_platforms.find((ch) => ch.id === source)) {
+      channelType = 'delivery_platform';
+    } else if (CHANNEL_CONFIG.messaging_channels.find((ch) => ch.id === source)) {
+      channelType = 'messaging';
+    } else if (CHANNEL_CONFIG.voice_channels.find((ch) => ch.id === source)) {
+      channelType = 'voice';
+    }
+
+    return {
+      channelName,
+      channelType,
+      totalOrders,
+      totalRevenue,
+      averageOrderValue,
+      status: totalOrders > 0 ? 'active' : 'inactive',
+      lastOrderTime: lastOrder?.order_timestamp,
+    };
+  },
+
+  getAllChannelStats: () => {
+    const allSources: OrderSource[] = ['swiggy', 'zomato', 'doordash', 'ubereats', 'website', 'whatsapp', 'email', 'call'];
+    return allSources.map((source) => get().getChannelStats(source)).filter((s) => s.totalOrders > 0);
   },
 
   setLoading: (loading) => set({ loading }),

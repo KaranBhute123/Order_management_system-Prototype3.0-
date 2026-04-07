@@ -13,6 +13,38 @@ import uvicorn
 from app.config import settings
 from app.database import connect_to_mongo, close_mongo_connection
 
+# Import new routers for 20% gap completion (optional - graceful fallback)
+voice_router = None
+email_router = None
+approval_router = None
+failsafe_router = None
+kitchen_router = None
+
+try:
+    from app.integrations.twilio_ivr import router as voice_router
+except ImportError as e:
+    print(f"[WARN] Voice/IVR router not available: {e}")
+
+try:
+    from app.integrations.email_parser import router as email_router
+except ImportError as e:
+    print(f"[WARN] Email parser router not available: {e}")
+
+try:
+    from app.services.approval_workflow import router as approval_router
+except ImportError as e:
+    print(f"[WARN] Approval workflow router not available: {e}")
+
+try:
+    from app.services.fail_safe_service import router as failsafe_router
+except ImportError as e:
+    print(f"[WARN] Fail-safe service router not available: {e}")
+
+try:
+    from app.services.kitchen_load_balancer import router as kitchen_router
+except ImportError as e:
+    print(f"[WARN] Kitchen load balancer router not available: {e}")
+
 # Configure Logging
 logging.basicConfig(
     level=logging.INFO if settings.ENV == "production" else logging.DEBUG,
@@ -28,24 +60,24 @@ async def lifespan(app: FastAPI):
     Startup and shutdown events for FastAPI application
     """
     # Startup
-    logger.info("🚀 Starting Order Management System...")
+    logger.info("[START] Starting Order Management System...")
     try:
         await connect_to_mongo()
-        logger.info("✅ Database connection established")
+        logger.info("[OK] Database connection established")
     except Exception as e:
-        logger.warning(f"⚠️  MongoDB connection failed: {str(e)}")
-        logger.warning("📝 Will use mock data for testing")
-        logger.warning("✅ Server started in TEST MODE")
+        logger.warning(f"[WARN] MongoDB connection failed: {str(e)}")
+        logger.warning("[INFO] Will use mock data for testing")
+        logger.warning("[OK] Server started in TEST MODE")
 
     yield
 
     # Shutdown
-    logger.info("🛑 Shutting down Order Management System...")
+    logger.info("[STOP] Shutting down Order Management System...")
     try:
         await close_mongo_connection()
-        logger.info("✅ Cleaned up resources")
+        logger.info("[OK] Cleaned up resources")
     except Exception as e:
-        logger.warning(f"⚠️  Error during shutdown: {str(e)}")
+        logger.warning(f"[WARN] Error during shutdown: {str(e)}")
 
 
 # Create FastAPI app
@@ -68,6 +100,40 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ═══════════════════════════════════════════════════════════════
+# Include new routers for 20% gap completion (optional)
+# ═══════════════════════════════════════════════════════════════
+if voice_router:
+    app.include_router(voice_router)  # IVR phone system
+    logger.info("[OK] Voice/IVR router loaded")
+else:
+    logger.warning("[DISABLED] Voice/IVR router (missing Twilio API Key)")
+
+if email_router:
+    app.include_router(email_router)  # Email parser
+    logger.info("[OK] Email parser router loaded")
+else:
+    logger.warning("[DISABLED] Email parser router")
+
+if approval_router:
+    app.include_router(approval_router)  # Approval workflows
+    logger.info("[OK] Approval workflow router loaded")
+else:
+    logger.warning("[DISABLED] Approval workflow router")
+
+if failsafe_router:
+    app.include_router(failsafe_router)  # Fail-safe protection
+    logger.info("[OK] Fail-safe service router loaded")
+else:
+    logger.warning("[DISABLED] Fail-safe service router")
+
+if kitchen_router:
+    app.include_router(kitchen_router)  # Kitchen load balancing
+    logger.info("[OK] Kitchen load balancer router loaded")
+else:
+    logger.warning("[DISABLED] Kitchen load balancer router")
 
 
 # Root endpoint

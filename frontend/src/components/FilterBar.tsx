@@ -1,6 +1,7 @@
 import { Search, Filter, X } from 'lucide-react';
 import { useState } from 'react';
-import { FilterOptions } from '@/types';
+import { FilterOptions, OrderSource } from '@/types';
+import { CHANNEL_CONFIG } from '@/stores/orderStore';
 
 interface FilterBarProps {
   onFilterChange: (filters: FilterOptions) => void;
@@ -9,28 +10,50 @@ interface FilterBarProps {
 
 export default function FilterBar({ onFilterChange, onReset }: FilterBarProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedPlatform, setSelectedPlatform] = useState('');
+  const [selectedChannel, setSelectedChannel] = useState<OrderSource | ''>('');
   const [selectedStatus, setSelectedStatus] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [channelCategory, setChannelCategory] = useState<'all' | 'delivery' | 'direct' | 'messaging' | 'voice'>('all');
 
-  const platforms = ['swiggy', 'zomato', 'own_delivery', 'email'];
   const statuses = ['draft', 'confirmed', 'approved', 'billing', 'delivered'];
+
+  const getAllChannels = () => [
+    ...CHANNEL_CONFIG.delivery_platforms,
+    ...CHANNEL_CONFIG.direct_channels,
+    ...CHANNEL_CONFIG.messaging_channels,
+    ...CHANNEL_CONFIG.voice_channels,
+  ];
+
+  const getChannelsByCategory = () => {
+    switch (channelCategory) {
+      case 'delivery':
+        return CHANNEL_CONFIG.delivery_platforms;
+      case 'direct':
+        return CHANNEL_CONFIG.direct_channels;
+      case 'messaging':
+        return CHANNEL_CONFIG.messaging_channels;
+      case 'voice':
+        return CHANNEL_CONFIG.voice_channels;
+      default:
+        return getAllChannels();
+    }
+  };
 
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
     const query = e.target.value;
     setSearchQuery(query);
     onFilterChange({
-      platform: selectedPlatform || undefined,
+      source: selectedChannel || undefined,
       status: selectedStatus || undefined,
       searchQuery: query || undefined,
     });
   };
 
-  const handlePlatformChange = (platform: string) => {
-    const newPlatform = selectedPlatform === platform ? '' : platform;
-    setSelectedPlatform(newPlatform);
+  const handleChannelChange = (channelId: string) => {
+    const newChannel = selectedChannel === channelId ? '' : channelId;
+    setSelectedChannel(newChannel as OrderSource);
     onFilterChange({
-      platform: newPlatform || undefined,
+      source: (newChannel as OrderSource) || undefined,
       status: selectedStatus || undefined,
       searchQuery: searchQuery || undefined,
     });
@@ -40,7 +63,7 @@ export default function FilterBar({ onFilterChange, onReset }: FilterBarProps) {
     const newStatus = selectedStatus === status ? '' : status;
     setSelectedStatus(newStatus);
     onFilterChange({
-      platform: selectedPlatform || undefined,
+      source: selectedChannel || undefined,
       status: newStatus || undefined,
       searchQuery: searchQuery || undefined,
     });
@@ -48,12 +71,13 @@ export default function FilterBar({ onFilterChange, onReset }: FilterBarProps) {
 
   const handleReset = () => {
     setSearchQuery('');
-    setSelectedPlatform('');
+    setSelectedChannel('');
     setSelectedStatus('');
+    setChannelCategory('all');
     onReset?.();
   };
 
-  const hasActiveFilters = searchQuery || selectedPlatform || selectedStatus;
+  const hasActiveFilters = searchQuery || selectedChannel || selectedStatus;
 
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-4">
@@ -91,22 +115,46 @@ export default function FilterBar({ onFilterChange, onReset }: FilterBarProps) {
 
       {/* Advanced Filters */}
       {showAdvanced && (
-        <div className="pt-4 border-t border-gray-200">
-          {/* Platform Filter */}
-          <div className="mb-4">
-            <p className="text-sm font-semibold text-gray-700 mb-3">Delivery Platform</p>
+        <div className="pt-4 border-t border-gray-200 space-y-6">
+          {/* Channel Filter */}
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm font-semibold text-gray-700">Order Channels</p>
+              <div className="flex gap-1">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'delivery', label: '🍔 Delivery' },
+                  { id: 'direct', label: '🏠 Direct' },
+                  { id: 'messaging', label: '💬 Messaging' },
+                  { id: 'voice', label: '☎️ Voice' },
+                ].map(({ id, label }) => (
+                  <button
+                    key={id}
+                    onClick={() => setChannelCategory(id as any)}
+                    className={`px-2 py-1 text-xs rounded font-medium transition ${
+                      channelCategory === id
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {platforms.map((platform) => (
+              {getChannelsByCategory().map((channel) => (
                 <button
-                  key={platform}
-                  onClick={() => handlePlatformChange(platform)}
-                  className={`px-3 py-2 rounded-lg font-medium transition text-sm ${
-                    selectedPlatform === platform
-                      ? 'bg-primary-600 text-white'
+                  key={channel.id}
+                  onClick={() => handleChannelChange(channel.id)}
+                  className={`px-3 py-2 rounded-lg font-medium transition text-sm flex items-center gap-2 ${
+                    selectedChannel === channel.id
+                      ? `${channel.color} ${channel.textColor} border-2 border-current`
                       : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                   }`}
                 >
-                  {platform.charAt(0).toUpperCase() + platform.slice(1).replace('_', ' ')}
+                  <span>{channel.icon}</span>
+                  {channel.name}
                 </button>
               ))}
             </div>

@@ -8,6 +8,7 @@ import KitchenCollaborator from '@/pages/KitchenCollaborator';
 import BillingView from '@/pages/BillingView';
 import AnalyticsView from '@/pages/AnalyticsView';
 import DeliveryView from '@/pages/DeliveryView';
+import ChannelsView from '@/pages/ChannelsView';
 import Login from '@/pages/Login';
 import InventoryForecasting from '@/pages/InventoryForecasting';
 import AutoOrderToChef from '@/pages/AutoOrderToChef';
@@ -78,6 +79,7 @@ export default function App() {
           <main className="flex-1 overflow-auto">
             <Routes>
               <Route path="/" element={<Dashboard />} />
+              <Route path="/channels" element={<ChannelsView />} />
               <Route path="/kitchen" element={<KitchenView />} />
               <Route path="/collaborators" element={<KitchenCollaborator />} />
               <Route path="/inventory" element={<InventoryForecasting />} />
